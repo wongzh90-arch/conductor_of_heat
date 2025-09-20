@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Heat Transfer Simulation</title>
+    <style>
+        :root {
+            font-size: clamp(0.8rem, 1.2vw, 1.2rem);
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f0f2f5;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 1em;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+
+        h1, h2, h4 {
+            text-align: center;
+            color: #005a9c;
+            margin-top: 0;
+        }
+        
+        h4 {
+            min-height: 2.5em; 
+            margin-bottom: 0.5em;
+        }
+
+        .simulation-container {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-around;
+            width: 100%;
+            max-width: 90em;
+            background-color: #fff;
+            padding: 1.5em;
+            border-radius: 0.8em;
+            box-shadow: 0 0.25em 0.5em rgba(0,0,0,0.1);
+            box-sizing: border-box;
+        }
+
+        .experiment {
+            width: 100%;
+            max-width: 42em;
+            min-width: 20em;
+            flex: 1;
+            border: 0.1em solid #ccc;
+            padding: 1em;
+            border-radius: 0.5em;
+            background-color: #f9f9f9;
+            margin: 1em;
+            box-sizing: border-box;
+        }
+
+        .controls {
+            width: 100%;
+            max-width: 90em;
+            text-align: center;
+            padding: 1.2em;
+            background-color: #e3f2fd;
+            border-radius: 0.8em;
+            box-shadow: 0 0.1em 0.25em rgba(0,0,0,0.1);
+            margin-bottom: 1.5em;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            gap: 1em;
+            box-sizing: border-box;
+        }
+
+        .controls label { font-weight: bold; }
+
+        .controls input {
+            width: 4em;
+            padding: 0.5em;
+            border: 0.1em solid #ccc;
+            border-radius: 0.25em;
+            font-size: 1em;
+        }
+
+        .controls button {
+            padding: 0.8em 1.5em;
+            font-size: 1em;
+            cursor: pointer;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 0.3em;
+        }
+
+        .controls button:disabled { background-color: #ccc; }
+
+        .beaker-display {
+            display: flex;
+            justify-content: space-around;
+            margin: 1em 0;
+            text-align: center;
+        }
+
+        .beaker { width: 45%; }
+
+        .beaker-visual {
+            width: 6em;
+            height: 9em;
+            background-color: #d1eaff;
+            border: 0.2em solid #555;
+            margin: 0 auto;
+            position: relative;
+            border-top: none;
+        }
+
+        .beaker-visual.hot { background-color: #ffdddd; }
+
+        .wrapper {
+            position: absolute;
+            top: 1.5em;
+            bottom: 0;
+            left: -1.2em;
+            right: -1.2em;
+            border: 0.2em solid #555;
+            border-top: none;
+        }
+
+        .wrapper.conductor { background: repeating-linear-gradient(45deg, #c0c0c0, #c0c0c0 0.5em, #a9a9a9 0.5em, #a9a9a9 1em); }
+        .wrapper.insulator { background: radial-gradient(circle, rgba(255,255,255,.8) 0.2em, transparent 0.25em), repeating-radial-gradient(circle, rgba(255,255,255,.8) 0.2em, #add8e6 0.25em); background-size: 1em 1em; }
+
+        .temp-display {
+            font-size: 1.8em;
+            font-weight: bold;
+            margin-top: 0.5em;
+        }
+
+        .temp-display.cold { color: #007bff; }
+        .temp-display.hot { color: #dc3545; }
+
+        .chart-svg-container {
+            width: 100%;
+            height: 22em;
+            border: 1px solid #ccc;
+            box-sizing: border-box;
+        }
+
+        .chart-svg-container svg {
+            width: 100%;
+            height: 100%;
+        }
+
+        /* --- Heat Arrow Styles --- */
+        .heat-arrows-container {
+            position: absolute;
+            top: 2em;
+            left: -1.2em;
+            right: -1.2em;
+            bottom: 0;
+            pointer-events: none;
+        }
+
+        .arrow {
+            position: absolute;
+            width: 1.5em;
+            height: 0.2em;
+            background-color: #f44336;
+            animation: pulse 1.5s ease-in-out infinite;
+        }
+
+        .arrow::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            right: -0.1em;
+            transform: translateY(-50%);
+            width: 0;
+            height: 0;
+            border-top: 0.4em solid transparent;
+            border-bottom: 0.4em solid transparent;
+            border-left: 0.5em solid #f44336;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>Heat Transfer Simulation</h1>
+    <div class="controls">
+        <label>Room Temp: <span id="room-temp-display">25</span>°C</label> |
+        <label for="start-cold">Start Cold Water Temp (°C):</label>
+        <input type="number" id="start-cold" value="5" min="0" max="20">
+        <label for="start-hot">Start Hot Water Temp (°C):</label>
+        <input type="number" id="start-hot" value="80" min="80" max="100">
+        <button id="start-btn">Start Simulation</button>
+        <button id="reset-btn">Reset</button>
+    </div>
+
+    <div class="simulation-container">
+        <div class="experiment">
+            <h2>Cold Water Gains Heat</h2>
+            <div class="beaker-display">
+                <div class="beaker">
+                    <h4>Wrapped in Poor Conductor of Heat</h4>
+                    <div class="beaker-visual">
+                        <div class="wrapper insulator"></div>
+                        <div class="heat-arrows-container">
+                            <!-- Heat IN (less) -->
+                            <div class="arrow" style="left: -1.5em; top: 2.5em;"></div>
+                            <div class="arrow" style="right: -1.5em; top: 2.5em; transform: rotate(180deg);"></div>
+                        </div>
+                    </div>
+                    <p class="temp-display cold" id="cold-insulator-temp">--°C</p>
+                </div>
+                <div class="beaker">
+                    <h4>Wrapped in Good Conductor of Heat</h4>
+                    <div class="beaker-visual">
+                        <div class="wrapper conductor"></div>
+                        <div class="heat-arrows-container">
+                             <!-- Heat IN (more) -->
+                            <div class="arrow" style="left: -1.5em; top: 1em;"></div>
+                            <div class="arrow" style="right: -1.5em; top: 1em; transform: rotate(180deg);"></div>
+                            <div class="arrow" style="left: -1.5em; top: 4em;"></div>
+                            <div class="arrow" style="right: -1.5em; top: 4em; transform: rotate(180deg);"></div>
+                        </div>
+                    </div>
+                    <p class="temp-display cold" id="cold-conductor-temp">--°C</p>
+                </div>
+            </div>
+            <div id="coldChartContainer" class="chart-svg-container"></div>
+        </div>
+
+        <div class="experiment">
+            <h2>Hot Water Loses Heat</h2>
+            <div class="beaker-display">
+                <div class="beaker">
+                    <h4>Wrapped in Poor Conductor of Heat</h4>
+                    <div class="beaker-visual hot">
+                         <div class="wrapper insulator"></div>
+                         <div class="heat-arrows-container">
+                            <!-- Heat OUT (less) -->
+                            <div class="arrow" style="left: 0.2em; top: 2.5em; transform: rotate(180deg);"></div>
+                            <div class="arrow" style="right: 0.2em; top: 2.5em;"></div>
+                         </div>
+                    </div>
+                    <p class="temp-display hot" id="hot-insulator-temp">--°C</p>
+                </div>
+                <div class="beaker">
+                    <h4>Wrapped in Good Conductor of Heat</h4>
+                    <div class="beaker-visual hot">
+                         <div class="wrapper conductor"></div>
+                         <div class="heat-arrows-container">
+                            <!-- Heat OUT (more) -->
+                            <div class="arrow" style="left: 0.2em; top: 1em; transform: rotate(180deg);"></div>
+                            <div class="arrow" style="right: 0.2em; top: 1em;"></div>
+                            <div class="arrow" style="left: 0.2em; top: 4em; transform: rotate(180deg);"></div>
+                            <div class="arrow" style="right: 0.2em; top: 4em;"></div>
+                         </div>
+                    </div>
+                    <p class="temp-display hot" id="hot-conductor-temp">--°C</p>
+                </div>
+            </div>
+            <div id="hotChartContainer" class="chart-svg-container"></div>
+        </div>
+    </div>
+
+    <script>
+        // DOM Elements
+        const startBtn = document.getElementById('start-btn');
+        const resetBtn = document.getElementById('reset-btn');
+        const startColdInput = document.getElementById('start-cold');
+        const startHotInput = document.getElementById('start-hot');
+        const coldInsulatorTempEl = document.getElementById('cold-insulator-temp');
+        const coldConductorTempEl = document.getElementById('cold-conductor-temp');
+        const hotInsulatorTempEl = document.getElementById('hot-insulator-temp');
+        const hotConductorTempEl = document.getElementById('hot-conductor-temp');
+
+        // Simulation variables
+        const ROOM_TEMP = 25;
+        const CONDUCTOR_RATE = 0.05;
+        const INSULATOR_RATE = 0.01;
+        const MAX_TIME = 100;
+        let simulationInterval;
+        let time;
+        let coldChart = {}, hotChart = {};
+        let temps = {
+            coldInsulator: 0, coldConductor: 0,
+            hotInsulator: 0, hotConductor: 0,
+        };
+
+        function createSVGChart(containerId, yMin, yMax, yStep) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            const svgNS = "http://www.w3.org/2000/svg";
+            const svg = document.createElementNS(svgNS, "svg");
+            svg.setAttribute("viewBox", "0 0 500 300");
+            svg.style.fontFamily = "Arial, sans-serif";
+            svg.style.fontSize = "12px";
+
+            const padding = { top: 20, right: 20, bottom: 40, left: 40 };
+            const chartWidth = 500 - padding.left - padding.right;
+            const chartHeight = 300 - padding.top - padding.bottom;
+            
+            const chartArea = document.createElementNS(svgNS, "g");
+            chartArea.setAttribute("transform", `translate(${padding.left}, ${padding.top})`);
+            svg.appendChild(chartArea);
+
+            for (let y = yMin; y <= yMax; y += yStep) {
+                const yPos = chartHeight - ((y - yMin) / (yMax - yMin)) * chartHeight;
+                const gridLine = document.createElementNS(svgNS, "line");
+                gridLine.setAttribute("x1", 0);
+                gridLine.setAttribute("y1", yPos);
+                gridLine.setAttribute("x2", chartWidth);
+                gridLine.setAttribute("y2", yPos);
+                gridLine.setAttribute("stroke", "#eee");
+                gridLine.setAttribute("stroke-width", "1");
+                chartArea.appendChild(gridLine);
+                const yLabel = document.createElementNS(svgNS, "text");
+                yLabel.setAttribute("x", -5);
+                yLabel.setAttribute("y", yPos + 4);
+                yLabel.setAttribute("text-anchor", "end");
+                yLabel.textContent = y;
+                chartArea.appendChild(yLabel);
+            }
+
+            for (let t = 0; t <= MAX_TIME; t += 20) {
+                const xPos = (t / MAX_TIME) * chartWidth;
+                const xLabel = document.createElementNS(svgNS, "text");
+                xLabel.setAttribute("x", xPos);
+                xLabel.setAttribute("y", chartHeight + 15);
+                xLabel.setAttribute("text-anchor", "middle");
+                xLabel.textContent = t;
+                chartArea.appendChild(xLabel);
+            }
+
+            const yAxisTitle = document.createElementNS(svgNS, "text");
+            yAxisTitle.setAttribute("transform", "rotate(-90)");
+            yAxisTitle.setAttribute("y", 0 - padding.left);
+            yAxisTitle.setAttribute("x", 0 - (chartHeight / 2));
+            yAxisTitle.setAttribute("dy", "1em");
+            yAxisTitle.setAttribute("text-anchor", "middle");
+            yAxisTitle.textContent = "Temperature (°C)";
+            svg.appendChild(yAxisTitle);
+
+            const xAxisTitle = document.createElementNS(svgNS, "text");
+            xAxisTitle.setAttribute("x", padding.left + chartWidth / 2);
+            xAxisTitle.setAttribute("y", padding.top + chartHeight + 35);
+            xAxisTitle.setAttribute("text-anchor", "middle");
+            xAxisTitle.textContent = "Time (s)";
+            svg.appendChild(xAxisTitle);
+
+            const path1 = document.createElementNS(svgNS, "path");
+            path1.setAttribute("stroke", "rgb(255, 99, 132)");
+            path1.setAttribute("stroke-width", 2);
+            path1.setAttribute("fill", "none");
+            chartArea.appendChild(path1);
+
+            const path2 = document.createElementNS(svgNS, "path");
+            path2.setAttribute("stroke", "rgb(75, 192, 192)");
+            path2.setAttribute("stroke-width", 2);
+            path2.setAttribute("fill", "none");
+            chartArea.appendChild(path2);
+
+            const legendGroup = document.createElementNS(svgNS, "g");
+            const legend1Line = document.createElementNS(svgNS, "line");
+            legend1Line.setAttribute("x1", "120");
+            legend1Line.setAttribute("y1", "10");
+            legend1Line.setAttribute("x2", "140");
+            legend1Line.setAttribute("y2", "10");
+            legend1Line.setAttribute("stroke", "rgb(255, 99, 132)");
+            legend1Line.setAttribute("stroke-width", "2");
+            legendGroup.appendChild(legend1Line);
+            const legend1Text = document.createElementNS(svgNS, "text");
+            legend1Text.setAttribute("x", "145");
+            legend1Text.setAttribute("y", "14");
+            legend1Text.textContent = "Poor Conductor";
+            legendGroup.appendChild(legend1Text);
+
+            const legend2Line = document.createElementNS(svgNS, "line");
+            legend2Line.setAttribute("x1", "280");
+            legend2Line.setAttribute("y1", "10");
+            legend2Line.setAttribute("x2", "300");
+            legend2Line.setAttribute("y2", "10");
+            legend2Line.setAttribute("stroke", "rgb(75, 192, 192)");
+            legend2Line.setAttribute("stroke-width", "2");
+            legendGroup.appendChild(legend2Line);
+            const legend2Text = document.createElementNS(svgNS, "text");
+            legend2Text.setAttribute("x", "305");
+            legend2Text.setAttribute("y", "14");
+            legend2Text.textContent = "Good Conductor";
+            legendGroup.appendChild(legend2Text);
+            svg.appendChild(legendGroup);
+
+            container.appendChild(svg);
+            
+            return {
+                path1, path2,
+                mapPoint: (time, temp) => {
+                    const x = (time / MAX_TIME) * chartWidth;
+                    const y = chartHeight - ((temp - yMin) / (yMax - yMin)) * chartHeight;
+                    return `${x},${y}`;
+                }
+            };
+        }
+
+        function updateSVGChart(chart, time, temp1, temp2) {
+            const point1 = chart.mapPoint(time, temp1);
+            const point2 = chart.mapPoint(time, temp2);
+            let d1 = chart.path1.getAttribute("d") || `M ${point1}`;
+            chart.path1.setAttribute("d", `${d1} L ${point1}`);
+            let d2 = chart.path2.getAttribute("d") || `M ${point2}`;
+            chart.path2.setAttribute("d", `${d2} L ${point2}`);
+        }
+
+        function initializeSimVisuals() {
+            coldChart = createSVGChart("coldChartContainer", 0, 30, 5);
+            hotChart = createSVGChart("hotChartContainer", 20, 100, 10);
+        }
+
+        function resetSimulation() {
+            clearInterval(simulationInterval);
+            startBtn.disabled = false;
+            startColdInput.disabled = false;
+            startHotInput.disabled = false;
+            time = 0;
+            temps.coldInsulator = parseFloat(startColdInput.value);
+            temps.coldConductor = parseFloat(startColdInput.value);
+            temps.hotInsulator = parseFloat(startHotInput.value);
+            temps.hotConductor = parseFloat(startHotInput.value);
+            updateDisplays();
+            initializeSimVisuals();
+            updateSVGChart(coldChart, time, temps.coldInsulator, temps.coldConductor);
+            updateSVGChart(hotChart, time, temps.hotInsulator, temps.hotConductor);
+        }
+
+        function updateDisplays() {
+            coldInsulatorTempEl.textContent = `${temps.coldInsulator.toFixed(1)}°C`;
+            coldConductorTempEl.textContent = `${temps.coldConductor.toFixed(1)}°C`;
+            hotInsulatorTempEl.textContent = `${temps.hotInsulator.toFixed(1)}°C`;
+            hotConductorTempEl.textContent = `${temps.hotConductor.toFixed(1)}°C`;
+        }
+
+        function runStep() {
+            time++;
+            if (time > MAX_TIME) {
+                 clearInterval(simulationInterval);
+                 startBtn.disabled = true;
+                 return;
+            }
+            temps.coldInsulator += INSULATOR_RATE * (ROOM_TEMP - temps.coldInsulator);
+            temps.coldConductor += CONDUCTOR_RATE * (ROOM_TEMP - temps.coldConductor);
+            temps.hotInsulator += INSULATOR_RATE * (ROOM_TEMP - temps.hotInsulator);
+            temps.hotConductor += CONDUCTOR_RATE * (ROOM_TEMP - temps.hotConductor);
+            updateDisplays();
+            updateSVGChart(coldChart, time, temps.coldInsulator, temps.coldConductor);
+            updateSVGChart(hotChart, time, temps.hotInsulator, temps.hotConductor);
+        }
+
+        startBtn.addEventListener('click', () => {
+            resetSimulation();
+            startBtn.disabled = true;
+            startColdInput.disabled = true;
+            startHotInput.disabled = true;
+            simulationInterval = setInterval(runStep, 200);
+        });
+
+        resetBtn.addEventListener('click', resetSimulation);
+        window.onload = resetSimulation;
+    </script>
+</body>
+</html>
